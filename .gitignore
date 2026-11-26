@@ -1,0 +1,12 @@
+# Rust build output
+/tuner_core/target/
+
+# wasm-pack output (rebuilt by `npm run wasm`)
+/web/src/pkg/
+
+# Node / Vite
+/web/node_modules/
+/web/dist/
+
+# macOS
+.DS_Store
