@@ -1,8 +1,8 @@
 # Guitar Tuner Game
 
-A guitar tuner in the browser that doubles as a small visual game. Pick a target note, play it, and a pixel art "ghost" guitar slides towards the target guitar as you get closer to pitch. Built for steel string and classical acoustic guitars.
+A guitar tuner in the browser that doubles as a small visual game. Pick a target note, play it, and a pixel art "ghost" guitar slides towards the target guitar as you get closer to pitch. Built for acoustic guitars.
 
-Status: early development. The tuner and the game visuals work: pick a guitar and any note from C2 to E6, and the ghost shows how flat or sharp you are.
+Status: early development. The tuner and the game visuals work: pick a tuning and the game works out which string you are playing, or pick any note from C2 to E6. The ghost shows how flat or sharp you are.
 
 ## How it works
 

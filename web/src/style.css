@@ -9,8 +9,6 @@ body {
 main { width: min(100%, 840px, calc((100vh - 320px) * 1.867)); min-width: min(100%, 320px); }
 header, .readout { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 h1 { font-size: 1.1rem; margin: 0; }
-label { color: var(--dim); }
-.options { display: flex; gap: 12px; flex-wrap: wrap; }
 canvas { display: block; width: 100%; aspect-ratio: 420 / 225; image-rendering: pixelated; border: 3px solid var(--line); margin: 10px 0; }
 button, select { font: inherit; color: inherit; background: #0d0e1d; border: 2px solid var(--line); padding: 6px 10px; }
 button { cursor: pointer; }
@@ -31,3 +29,16 @@ button:disabled { cursor: default; opacity: 0.35; }
 @media (max-width: 560px) { #notes { grid-template-columns: repeat(6, 1fr); } }
 .start { text-align: center; }
 #start { border-color: currentColor; font-size: 1.2rem; padding: 8px 24px; }
+.picker[hidden] { display: none; }
+.modes { display: flex; }
+.modes button { color: var(--dim); }
+.modes button + button { border-left: 0; }
+.modes button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #07070f; }
+.tuning-row { display: flex; justify-content: space-between; gap: 12px; }
+.tuning-row button { color: var(--dim); }
+#strings { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+#strings button { padding: 8px 0; color: var(--dim); white-space: nowrap; }
+#strings button.done { color: var(--ink); background: #0c2413; }
+#strings button.done::after { content: "✓"; }
+#strings button[aria-current="true"] { border-color: #fff; color: #fff; }
+#strings button[aria-pressed="true"] { border-style: dashed; }

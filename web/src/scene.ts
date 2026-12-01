@@ -3,7 +3,7 @@
 
 import { paintStudio } from "./backdrop";
 import { IN_TUNE_CENTS, slidePosition } from "./music";
-import { BRIDGE_Y, CENTRE, GuitarKind, GuitarSprite, makeGuitar, NUT_Y, slant, SLANTED, stringX } from "./sprites";
+import { BRIDGE_Y, CENTRE, GuitarSprite, makeGuitar, NUT_Y, slant, SLANTED, stringX } from "./sprites";
 
 export const COLOURS = { flat: "#5cc8ff", sharp: "#ff6fb5", tuned: "#39ff14" };
 
@@ -16,7 +16,6 @@ const GUITAR_Y = FLOOR - SLANTED + 11;
 const MAX_SLIDE = MID - 56;
 
 export interface SceneState {
-  kind: GuitarKind;
   stringIndex: number;
   /** Cents from the target, or null when nothing is playing. */
   cents: number | null;
@@ -28,10 +27,7 @@ interface Spark { x: number; y: number; vx: number; vy: number; life: number; co
 
 export class Scene {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly guitars: Record<GuitarKind, GuitarSprite> = {
-    steel: makeGuitar("steel"),
-    classical: makeGuitar("classical"),
-  };
+  private readonly guitar = makeGuitar();
   private readonly backdrop: HTMLCanvasElement;
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private sparks: Spark[] = [];
@@ -50,10 +46,10 @@ export class Scene {
   }
 
   /** Burst of sparks for a string that has just been tuned. */
-  celebrate(): void {
+  celebrate(count = 60): void {
     if (this.reducedMotion.matches) return;
     const colours = [COLOURS.tuned, "#f3ead2", "#ffe14d"];
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 25 + Math.random() * 70;
       this.sparks.push({
@@ -69,7 +65,7 @@ export class Scene {
     this.last = now;
     const { ctx } = this;
     const { cents } = state;
-    const guitar = this.guitars[state.kind];
+    const { guitar } = this;
     const tuned = cents !== null && Math.abs(cents) <= IN_TUNE_CENTS;
 
     if (cents !== null) {

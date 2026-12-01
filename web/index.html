@@ -10,13 +10,9 @@
     <main>
       <header>
         <h1>Tunesmith</h1>
-        <div class="options">
-          <label>Guitar
-            <select id="kind">
-              <option value="steel">Steel string</option>
-              <option value="classical">Classical</option>
-            </select>
-          </label>
+        <div class="modes" role="group" aria-label="Mode">
+          <button id="mode-tuning">Tuning</button>
+          <button id="mode-note">Note</button>
         </div>
       </header>
       <canvas id="scene" role="img" aria-label="A ghost guitar slides towards the target guitar as you get closer to pitch"></canvas>
@@ -27,7 +23,14 @@
           <p id="detail"></p>
         </div>
       </div>
-      <div class="picker">
+      <div class="picker" id="tuning-picker">
+        <div class="tuning-row">
+          <select id="tuning" aria-label="Tuning"></select>
+          <button id="restart">Start over</button>
+        </div>
+        <div id="strings" role="group" aria-label="Strings"></div>
+      </div>
+      <div class="picker" id="note-picker" hidden>
         <div id="notes" role="group" aria-label="Target note"></div>
         <div class="octave" role="group" aria-label="Octave">
           <button id="octave-down" aria-label="Octave down">−</button>

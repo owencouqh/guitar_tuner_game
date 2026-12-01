@@ -1,7 +1,5 @@
 // Pixel art guitars, drawn in code one pixel at a time.
 
-export type GuitarKind = "steel" | "classical";
-
 export const GUITAR_W = 49;
 export const GUITAR_H = 122;
 export const CENTRE = 24;
@@ -47,17 +45,10 @@ interface Style {
   outline: [number, number][];
 }
 
-const STYLES: Record<GuitarKind, Style> = {
-  steel: {
-    body: "#c9853b", light: "#e3a857", edge: "#6b3518",
-    neck: "#4a2a1a", fret: "#a39a8c", head: "#5b3320", peg: "#d8d8e0",
-    outline: [[57, 7], [61, 15], [67, 18], [80, 14], [99, 23], [110, 22], [117, 16], [120, 8]],
-  },
-  classical: {
-    body: "#dba45c", light: "#f0c684", edge: "#7a3b22",
-    neck: "#2c1c18", fret: "#b8a878", head: "#7a3b22", peg: "#efe6cf",
-    outline: [[57, 6], [60, 12], [68, 17], [81, 12], [98, 22], [109, 21], [116, 15], [120, 7]],
-  },
+const STYLE: Style = {
+  body: "#c9853b", light: "#e3a857", edge: "#6b3518",
+  neck: "#4a2a1a", fret: "#a39a8c", head: "#5b3320", peg: "#d8d8e0",
+  outline: [[57, 7], [61, 15], [67, 18], [80, 14], [99, 23], [110, 22], [117, 16], [120, 8]],
 };
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -81,8 +72,8 @@ function halfWidth(outline: [number, number][], y: number): number {
   return -1;
 }
 
-function paint(ctx: CanvasRenderingContext2D, kind: GuitarKind): void {
-  const s = STYLES[kind];
+function paint(ctx: CanvasRenderingContext2D): void {
+  const s = STYLE;
   const rect = (colour: string, x: number, y: number, w: number, h: number): void => {
     ctx.fillStyle = colour;
     ctx.fillRect(x, y, w, h);
@@ -102,18 +93,15 @@ function paint(ctx: CanvasRenderingContext2D, kind: GuitarKind): void {
     }
   }
 
-  // Soundhole, with a rosette that is busier on the classical.
+  // Soundhole, with a plain ring around it.
   for (let y = -10; y <= 10; y++) {
     for (let x = -10; x <= 10; x++) {
       const d = Math.hypot(x, y);
-      const checker = (x + y) & 1;
       if (d <= 7) rect("#1a0f0a", CENTRE + x, 83 + y, 1, 1);
-      else if (d <= 9) rect(kind === "classical" && checker ? "#2f7a5a" : s.edge, CENTRE + x, 83 + y, 1, 1);
+      else if (d <= 9) rect(s.edge, CENTRE + x, 83 + y, 1, 1);
     }
   }
-  if (kind === "steel") {
-    for (let i = 0; i < 13; i++) rect("#33160f", CENTRE + 7, 85 + i, Math.max(1, Math.round(9 * Math.sin((i + 2) / 5))), 1);
-  }
+  for (let i = 0; i < 13; i++) rect("#33160f", CENTRE + 7, 85 + i, Math.max(1, Math.round(9 * Math.sin((i + 2) / 5))), 1);
 
   // Neck, frets and nut.
   rect(s.neck, CENTRE - 6, NUT_Y, 13, 56);
@@ -121,39 +109,31 @@ function paint(ctx: CanvasRenderingContext2D, kind: GuitarKind): void {
     const y = NUT_Y + Math.round(82 * (1 - 2 ** (-n / 12)));
     if (y < 76) rect(s.fret, CENTRE - 6, y, 13, 1);
   }
-  if (kind === "steel") {
-    for (const y of [31, 39, 45]) rect("#f0e8d8", CENTRE, y, 1, 2);
-  }
+  for (const y of [31, 39, 45]) rect("#f0e8d8", CENTRE, y, 1, 2);
   rect("#f3ead2", CENTRE - 6, NUT_Y - 1, 13, 1);
 
   // Headstock and three pegs a side.
   rect(s.head, CENTRE - 7, 2, 15, 17);
   rect(s.head, CENTRE - 4, 1, 9, 1);
-  if (kind === "classical") {
-    rect("#1a0f0a", CENTRE - 5, 4, 3, 12);
-    rect("#1a0f0a", CENTRE + 3, 4, 3, 12);
-  }
   for (const y of [4, 9, 14]) {
     rect(s.peg, CENTRE - 10, y, 3, 2);
     rect(s.peg, CENTRE + 8, y, 3, 2);
-    if (kind === "steel") {
-      rect(s.peg, CENTRE - 5, y, 2, 2);
-      rect(s.peg, CENTRE + 4, y, 2, 2);
-    }
+    rect(s.peg, CENTRE - 5, y, 2, 2);
+    rect(s.peg, CENTRE + 4, y, 2, 2);
   }
 
   // Bridge and saddle, then the strings over everything.
   rect("#33160f", CENTRE - 11, BRIDGE_Y, 23, 5);
   rect("#f3ead2", CENTRE - 6, BRIDGE_Y + 1, 13, 1);
   for (let i = 0; i < 6; i++) {
-    // Wound strings are duller than the plain (or nylon) trebles.
+    // Wound strings are duller than the plain trebles.
     rect(i < 3 ? "#a8997c" : "#d9d4c6", stringX(i), NUT_Y, 1, BRIDGE_Y - NUT_Y + 1);
   }
 }
 
-export function makeGuitar(kind: GuitarKind): GuitarSprite {
+export function makeGuitar(): GuitarSprite {
   const [upright, uprightCtx] = canvas(GUITAR_W, GUITAR_H);
-  paint(uprightCtx, kind);
+  paint(uprightCtx);
   const [full, ctx] = canvas(SLANTED, SLANTED);
   // Nearest-pixel rotation, so it stays crisp pixel art.
   const from = uprightCtx.getImageData(0, 0, upright.width, upright.height);

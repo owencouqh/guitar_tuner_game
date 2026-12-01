@@ -4,7 +4,7 @@
 import init, { detect_pitch, PitchSmoother } from "./pkg/tuner_core.js";
 import { centsFrom, freqToMidi, IN_TUNE_CENTS, MAX_MIDI, MIN_MIDI, NOTE_NAMES, noteName, stringFor } from "./music";
 import { COLOURS, Scene, SceneState } from "./scene";
-import type { GuitarKind } from "./sprites";
+import { StringTracker, TUNINGS, TuningId } from "./tunings";
 
 // Samples per analysis. Must be at least 2 * sampleRate / 60 for the Rust side
 // to detect low notes (1600 at 48 kHz), and an AnalyserNode needs a power of two.
@@ -28,15 +28,29 @@ const noteEl = el<HTMLParagraphElement>("note");
 const detailEl = el<HTMLParagraphElement>("detail");
 const messageEl = el<HTMLParagraphElement>("message");
 
-const kindSelect = el<HTMLSelectElement>("kind");
 const notesEl = el<HTMLDivElement>("notes");
 const octaveEl = el<HTMLOutputElement>("octave");
 const octaveDown = el<HTMLButtonElement>("octave-down");
 const octaveUp = el<HTMLButtonElement>("octave-up");
 
 const scene = new Scene(el<HTMLCanvasElement>("scene"));
-const state: SceneState = { kind: "steel", stringIndex: 0, cents: null, hold: 0 };
-let target = 40; // E2
+const state: SceneState = { stringIndex: 0, cents: null, hold: 0 };
+
+type Mode = "tuning" | "note";
+const modeButtons: Record<Mode, HTMLButtonElement> = {
+  tuning: el<HTMLButtonElement>("mode-tuning"),
+  note: el<HTMLButtonElement>("mode-note"),
+};
+const tuningPicker = el<HTMLDivElement>("tuning-picker");
+const notePicker = el<HTMLDivElement>("note-picker");
+const tuningSelect = el<HTMLSelectElement>("tuning");
+const stringsEl = el<HTMLDivElement>("strings");
+
+let mode: Mode = "tuning";
+let tracker = new StringTracker(TUNINGS.standard.strings);
+/** The string being heard in tuning mode, or null between notes. */
+let heard: number | null = null;
+let target = 40; // the note picked in note mode: E2
 let inTuneSince: number | null = null;
 let celebrated = false;
 let started = false;
@@ -50,10 +64,6 @@ function resetHold(): void {
 
 function selectTarget(midi: number): void {
   target = Math.max(MIN_MIDI, Math.min(MAX_MIDI, midi));
-  state.stringIndex = stringFor(target);
-  // Do not leave the ghost showing a distance from the old target.
-  state.cents = null;
-  resetHold();
 
   const base = target - (target % 12); // the C of this octave
   [...notesEl.children].forEach((child, i) => {
@@ -64,24 +74,51 @@ function selectTarget(midi: number): void {
   octaveEl.value = String(base / 12 - 1);
   octaveDown.disabled = target - 12 < MIN_MIDI;
   octaveUp.disabled = base + 12 > MAX_MIDI;
+  clearReading();
+}
+
+/** Clears the current note, for silence or a change of mode or target. */
+function clearReading(): void {
+  state.cents = null;
+  heard = null;
+  tracker.silence();
+  resetHold();
+  renderStrings();
   if (started) showIdle();
 }
 
+/** The note the player is asked for. */
+function wanted(): number {
+  return mode === "note" ? target : tracker.strings[tracker.expected];
+}
+
 function showIdle(): void {
+  const finished = mode === "tuning" && tracker.finished && tracker.locked === null;
   noteEl.textContent = "–";
   detailEl.textContent = "";
-  messageEl.textContent = `Play ${noteName(target)}`;
-  messageEl.style.setProperty("--state", "");
+  messageEl.textContent = finished ? "All six strings tuned!" : `Play ${noteName(wanted())}`;
+  messageEl.style.setProperty("--state", finished ? COLOURS.tuned : "");
 }
 
 function showReading(freq: number, now: number): void {
-  const cents = centsFrom(freq, target);
+  if (mode === "tuning") {
+    const index = tracker.hear(freqToMidi(freq), now);
+    if (index === null) return; // not clear yet which string this is
+    if (index !== heard) {
+      heard = index;
+      resetHold();
+      renderStrings();
+    }
+  }
+  const goal = mode === "note" || heard === null ? target : tracker.strings[heard];
+  const cents = centsFrom(freq, goal);
   const inTune = Math.abs(cents) <= IN_TUNE_CENTS;
   state.cents = cents;
 
   noteEl.textContent = noteName(Math.round(freqToMidi(freq)));
   detailEl.textContent = `${freq.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} cents`;
-  messageEl.textContent = inTune ? `${noteName(target)} in tune` : cents < 0 ? "Flat: tighten" : "Sharp: loosen";
+  const advice = cents < 0 ? "Flat: tighten" : "Sharp: loosen";
+  messageEl.textContent = inTune ? `${noteName(goal)} in tune` : mode === "note" ? advice : `${noteName(goal)} ${advice.toLowerCase()}`;
   messageEl.style.setProperty("--state", inTune ? COLOURS.tuned : cents < 0 ? COLOURS.flat : COLOURS.sharp);
 
   if (!inTune) {
@@ -93,7 +130,60 @@ function showReading(freq: number, now: number): void {
   state.hold = Math.min((now - inTuneSince) / TUNED_AFTER_MS, 1);
   if (state.hold === 1 && !celebrated) {
     celebrated = true;
-    scene.celebrate();
+    const wasFinished = tracker.finished;
+    if (mode === "tuning" && heard !== null) {
+      tracker.complete(heard);
+      renderStrings();
+    }
+    scene.celebrate(mode === "tuning" && tracker.finished && !wasFinished ? 240 : 60);
+  }
+  if (celebrated && mode === "tuning") {
+    messageEl.textContent = tracker.finished ? "All six strings tuned!" : `In tune! Next: ${noteName(wanted())}`;
+  }
+}
+
+function renderStrings(): void {
+  const shown = heard ?? tracker.expected;
+  [...stringsEl.children].forEach((button, i) => {
+    button.textContent = noteName(tracker.strings[i]);
+    button.classList.toggle("done", tracker.done.has(i));
+    button.setAttribute("aria-current", String(i === shown));
+    button.setAttribute("aria-pressed", String(i === tracker.locked));
+  });
+  state.stringIndex = mode === "tuning" ? shown : stringFor(target);
+}
+
+function setTuning(id: TuningId): void {
+  tuningSelect.value = id;
+  tracker = new StringTracker(TUNINGS[id].strings);
+  save("tuning", id);
+  clearReading();
+}
+
+function setMode(next: Mode): void {
+  mode = next;
+  for (const [name, button] of Object.entries(modeButtons)) button.setAttribute("aria-pressed", String(name === mode));
+  tuningPicker.hidden = mode !== "tuning";
+  notePicker.hidden = mode !== "note";
+  save("mode", mode);
+  clearReading();
+}
+
+// Storage can be unavailable (private browsing, blocked cookies); the game
+// works without it and just forgets the choices.
+function save(key: string, value: string): void {
+  try {
+    localStorage.setItem(`tunesmith.${key}`, value);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+function load(key: string): string | null {
+  try {
+    return localStorage.getItem(`tunesmith.${key}`);
+  } catch {
+    return null;
   }
 }
 
@@ -106,12 +196,25 @@ function setUpControls(): void {
   });
   octaveDown.addEventListener("click", () => selectTarget(target - 12));
   octaveUp.addEventListener("click", () => selectTarget(target + 12));
-  kindSelect.addEventListener("change", () => {
-    state.kind = kindSelect.value as GuitarKind;
+  for (const [id, { label }] of Object.entries(TUNINGS)) tuningSelect.add(new Option(label, id));
+  tracker.strings.forEach((_, i) => {
+    const button = document.createElement("button");
+    // Optional: tapping a string fixes on it, and tapping again lets go.
+    button.addEventListener("click", () => {
+      tracker.lock(tracker.locked === i ? null : i);
+      clearReading();
+    });
+    stringsEl.append(button);
   });
-  // Browsers may restore old form choices on reload; start from a known state.
-  kindSelect.value = "steel";
+  tuningSelect.addEventListener("change", () => setTuning(tuningSelect.value as TuningId));
+  el<HTMLButtonElement>("restart").addEventListener("click", () => setTuning(tuningSelect.value as TuningId));
+  modeButtons.tuning.addEventListener("click", () => setMode("tuning"));
+  modeButtons.note.addEventListener("click", () => setMode("note"));
+
   selectTarget(target);
+  const savedTuning = load("tuning");
+  setTuning(savedTuning !== null && Object.hasOwn(TUNINGS, savedTuning) ? (savedTuning as TuningId) : "standard");
+  setMode(load("mode") === "note" ? "note" : "tuning");
 }
 
 async function startTuner(): Promise<void> {
@@ -152,9 +255,8 @@ async function startTuner(): Promise<void> {
     } else if (now - lastHeard > HOLD_MS) {
       // The note has stopped: forget it, so the next one starts fresh.
       smoother.reset();
-      state.cents = null;
-      resetHold();
-      showIdle();
+      tracker.silence();
+      if (state.cents !== null) clearReading();
     }
 
     requestAnimationFrame(tick);
