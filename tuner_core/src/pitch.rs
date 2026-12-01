@@ -56,6 +56,7 @@ pub fn detect_pitch(samples: &[f32], sample_rate: f32) -> Option<f32> {
     let diff = difference(samples, window, max_tau);
     let cmnd = cumulative_mean_normalised(&diff);
     let tau = absolute_threshold(&cmnd, min_tau.max(2))?;
+    let tau = correct_octave(&cmnd, tau, sample_rate);
     let refined_tau = parabolic_interpolation(&cmnd, tau);
 
     Some(sample_rate / refined_tau)
@@ -119,6 +120,48 @@ fn absolute_threshold(cmnd: &[f32], min_tau: usize) -> Option<usize> {
         tau += 1;
     }
     None
+}
+
+/// Above this, readings are left alone by `correct_octave`. Only low notes lose
+/// their fundamental to a small mic, and at short lags the dips are too coarsely
+/// sampled to compare fairly.
+const OCTAVE_CHECK_MAX_FREQUENCY: f32 = 400.0;
+
+/// Moves down an octave when the longer period is clearly the better match.
+///
+/// A small mic can lose nearly all of a low string's fundamental. What is left
+/// is mostly even harmonics, which also repeat every half period, so step 4
+/// can stop there and report E3 for E2. The weak odd harmonics still spoil the
+/// match at the half period but not at the full one, so the second dip is much
+/// deeper. For a note that really is the higher one, both are about equal.
+fn correct_octave(cmnd: &[f32], tau: usize, sample_rate: f32) -> usize {
+    let mut best = tau;
+    while sample_rate / (best as f32) < OCTAVE_CHECK_MAX_FREQUENCY {
+        // Rounding means the dip may be a few samples either side of double.
+        let slack = 2 + best / 50;
+        let from = 2 * best - slack;
+        let to = (2 * best + slack).min(cmnd.len() - 1);
+        let Some(double) = (from..=to).min_by(|&a, &b| cmnd[a].total_cmp(&cmnd[b])) else {
+            break;
+        };
+        let (here, there) = (dip_depth(cmnd, best), dip_depth(cmnd, double));
+        if here - there > 0.01 && there < here * 0.4 {
+            best = double;
+        } else {
+            break;
+        }
+    }
+    best
+}
+
+/// Height of the bottom of the dip at `tau`, estimated between samples.
+fn dip_depth(cmnd: &[f32], tau: usize) -> f32 {
+    if tau == 0 || tau + 1 >= cmnd.len() {
+        return cmnd[tau];
+    }
+    let (left, right) = (cmnd[tau - 1], cmnd[tau + 1]);
+    let shift = parabolic_interpolation(cmnd, tau) - tau as f32;
+    (cmnd[tau] - 0.25 * (left - right) * shift).max(0.0)
 }
 
 /// Step 5, parabolic interpolation: the true period usually falls between two
@@ -261,5 +304,61 @@ mod tests {
     #[test]
     fn buffer_too_short_has_no_pitch() {
         assert_eq!(detect_pitch(&sine(110.0, 48_000.0, 512), 48_000.0), None);
+    }
+
+    /// Harmonics with the given amplitudes, plus a little deterministic noise.
+    fn with_partials(freq: f32, sample_rate: f32, amps: &[f32], noise: f32) -> Vec<f32> {
+        let mut state: u32 = 4321;
+        (0..BUFFER)
+            .map(|i| {
+                let t = i as f32 / sample_rate;
+                let tone: f32 = amps
+                    .iter()
+                    .enumerate()
+                    // Different phases, as on a real string.
+                    .map(|(k, a)| a * (TAU * freq * (k + 1) as f32 * t + k as f32 * 1.3).sin())
+                    .sum();
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                0.2 * (tone + noise * ((state >> 8) as f32 / (1u32 << 24) as f32 - 0.5))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn low_notes_survive_a_mic_that_cuts_the_bass() {
+        // Small mics barely hear 82 Hz, so the 2nd harmonic dominates and the
+        // note looks almost like the octave above.
+        for &sample_rate in &[44_100.0, 48_000.0] {
+            for &freq in &[65.41, 73.42, 82.41, 87.0, 110.0, 146.83] {
+                for &odd in &[0.12, 0.18, 0.25] {
+                    for &noise in &[0.0, 0.1] {
+                        let amps = [odd, 1.0, odd, 0.5, odd * 0.5, 0.2];
+                        let got = detect_pitch(&with_partials(freq, sample_rate, &amps, noise), sample_rate)
+                            .unwrap_or_else(|| panic!("no pitch for {freq}"));
+                        let error = cents_between(got, freq).abs();
+                        assert!(error < 5.0, "{freq} Hz, odd {odd}, noise {noise}: got {got}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_note_stays_in_its_own_octave() {
+        // Guards the other way: a true E3 must not be pulled down to E2.
+        for &sample_rate in &[44_100.0, 48_000.0] {
+            for midi in 36..=88 {
+                let freq = 440.0 * 2f32.powf((midi as f32 - 69.0) / 12.0);
+                for amps in [&[1.0, 0.5, 0.3, 0.2][..], &[0.4, 0.8, 0.3, 0.2, 0.1], &[1.0]] {
+                    for &noise in &[0.0, 0.1, 0.3] {
+                        let got = detect_pitch(&with_partials(freq, sample_rate, amps, noise), sample_rate)
+                            .unwrap_or_else(|| panic!("no pitch for {freq}, {amps:?}, noise {noise}"));
+                        let error = cents_between(got, freq).abs();
+                        // Heavy noise costs precision; this test is about octaves.
+                        assert!(error < if noise > 0.2 { 100.0 } else { 20.0 }, "{freq} Hz, {amps:?}, noise {noise}: got {got}");
+                    }
+                }
+            }
+        }
     }
 }

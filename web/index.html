@@ -3,47 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Guitar Tuner Game</title>
-    <style>
-      body {
-        margin: 0;
-        min-height: 100vh;
-        display: grid;
-        place-content: center;
-        text-align: center;
-        background: #000;
-        color: #39ff14;
-        font-family: monospace;
-        font-size: 2rem;
-      }
-      p {
-        margin: 0.25em 0;
-      }
-      #note {
-        font-size: 6rem;
-      }
-      #detail {
-        min-height: 1.2em;
-      }
-      button {
-        font: inherit;
-        color: inherit;
-        background: none;
-        border: 3px solid currentColor;
-        padding: 0.3em 1em;
-        cursor: pointer;
-      }
-      button:disabled {
-        opacity: 0.5;
-        cursor: wait;
-      }
-    </style>
+    <title>Tunesmith</title>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <p id="note">–</p>
-    <p id="detail"></p>
-    <p id="message">Loading…</p>
-    <p><button id="start" hidden>Start tuner</button></p>
+    <main>
+      <header>
+        <h1>Tunesmith</h1>
+        <div class="options">
+          <label>Guitar
+            <select id="kind">
+              <option value="steel">Steel string</option>
+              <option value="classical">Classical</option>
+            </select>
+          </label>
+        </div>
+      </header>
+      <canvas id="scene" role="img" aria-label="A ghost guitar slides towards the target guitar as you get closer to pitch"></canvas>
+      <div class="readout">
+        <p id="note">–</p>
+        <div>
+          <p id="message">Loading…</p>
+          <p id="detail"></p>
+        </div>
+      </div>
+      <div class="picker">
+        <div id="notes" role="group" aria-label="Target note"></div>
+        <div class="octave" role="group" aria-label="Octave">
+          <button id="octave-down" aria-label="Octave down">−</button>
+          <span>Octave <output id="octave">2</output></span>
+          <button id="octave-up" aria-label="Octave up">+</button>
+        </div>
+      </div>
+      <div class="start"><button id="start" hidden>Start tuner</button></div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

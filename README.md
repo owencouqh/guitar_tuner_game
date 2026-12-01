@@ -2,7 +2,7 @@
 
 A guitar tuner in the browser that doubles as a small visual game. Pick a target note, play it, and a pixel art "ghost" guitar slides towards the target guitar as you get closer to pitch. Built for steel string and classical acoustic guitars.
 
-Status: early development. The tuner works: it listens through the microphone and shows the nearest note, the frequency, and how many cents flat or sharp you are. The game visuals are next.
+Status: early development. The tuner and the game visuals work: pick a guitar and any note from C2 to E6, and the ghost shows how flat or sharp you are.
 
 ## How it works
 
